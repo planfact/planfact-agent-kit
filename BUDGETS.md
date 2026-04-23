@@ -96,6 +96,8 @@ GET /api/v1/bizinfos/incomeoutcomehistorybyoperationcategories
 
 Использовать поле `factValue` / `factValueInUserCurrency` как факт по статье.
 
+Это специальный budget-сценарий. Для сравнения с сохранённым бюджетом fact-side берётся из `bizinfos`, потому что так устроена продуктовая логика бюджета. Не заменять этот источник на `POST /api/v2/reports/opu` и не вызывать OPU для контрольной проверки без отдельной причины.
+
 ### Критичное разграничение: `planValue` в BizInfos ≠ план бюджета
 
 В ответе `bizinfos/incomeoutcomehistorybyoperationcategories` есть поля `planValue` / `planValueInUserCurrency`. Они **не равны** плану уже сохранённого бюджета из `GET /api/v1/budgets/{budgetId}`.
@@ -111,16 +113,20 @@ GET /api/v1/bizinfos/incomeoutcomehistorybyoperationcategories
 
 ## Два сценария plan/fact
 
-### Cache-first правило для факта
+### Источник факта для budget plan/fact
 
-Если `/api/v1/operations` уже загружен в кэш текущей сессии — факт считать **локально из кэша**, не вызывая `bizinfos`. Дополнительный API-вызов нужен только если кэша нет.
+Для budget plan/fact факт брать из `GET /api/v1/bizinfos/incomeoutcomehistorybyoperationcategories`, даже если `/api/v1/operations` уже загружен в кэш текущей сессии.
+
+Operations-cache не является заменой продуктового budget fact. Локальный расчёт из операций допустим только как отдельная диагностическая реконструкция по явной просьбе пользователя или при ошибке budget fact endpoint; в ответе пометить, что это не стандартный budget fact.
 
 ### Сценарий 1: сравнение с существующим бюджетом
 
 Пользователь просит сравнить факт с уже созданным бюджетом.
 
 - `plan` → `GET /api/v1/budgets/{budgetId}`, суммы из budget detail
-- `fact` → если кэш `/operations` есть — считать локально; иначе `GET /api/v1/bizinfos/incomeoutcomehistorybyoperationcategories`, поле `factValue`
+- `fact` → `GET /api/v1/bizinfos/incomeoutcomehistorybyoperationcategories`, поле `factValue`
+
+**Shortcut для проектных бюджетов:** если пользователь просит план+факт **по проектам целиком** (не по статьям), можно обойтись одним запросом `GET /api/v1/projects/calculations` (см. `LOOKUPS.md`, раздел «Projects → Финансовые агрегаты»): он возвращает `incomePlan / outcomePlan` (план из бюджета проекта) и `incomeFact / outcomeFact` (факт в выбранном методе) сразу. Использовать этот маршрут, когда детализация по статьям не нужна.
 
 ### Сценарий 2: заполнение бюджета плановыми суммами на основе операций
 
@@ -210,31 +216,36 @@ DELETE /api/v1/budgets/{budgetId}
 - только если не указан метод `cash / accrual` для БДР;
 - только если без вопроса нельзя однозначно выбрать шаблон бюджета или целевой scope.
 
-Минимальный маршрут:
+Минимальный маршрут зависит от того, что именно делает пользователь: обновляет существующий бюджет или создаёт новый из шаблона.
 
-Если `budgetId` уже известен из кэша или предыдущего ответа — шаг 1 пропустить, перейти сразу к шагу 2.
+Если `budgetId` уже известен из кэша или предыдущего ответа — поиск бюджета по названию пропустить.
 
-1. `GET /api/v1/budgets` с `filter.title` + `filter.budgetMethod=Bdr`.
-2. Если бюджет с точным названием уже есть:
-   - `GET /api/v1/budgets/{budgetId}` для template/context;
-   - `POST /api/v2/reports/opu` или другой релевантный источник факта;
-   - `GET /api/v1/budgets/settings/{budgetId}`;
-   - `PUT /api/v1/budgets/{budgetId}`;
-   - `PUT /api/v1/budgets/settings/{budgetId}`.
-3. Если бюджета с таким названием нет:
-   - взять существующий БДР как шаблон budget context;
-   - `GET /api/v1/budgets/{templateBudgetId}`;
-   - `GET /api/v1/budgets/settings/{templateBudgetId}`;
-   - `POST /api/v2/reports/opu` или другой релевантный источник факта;
-   - `POST /api/v1/budgets`;
-   - `PUT /api/v1/budgets/{newBudgetId}`;
-   - `PUT /api/v1/budgets/settings/{newBudgetId}`.
+**A. Обновить существующий бюджет**
+
+1. Если `budgetId` неизвестен: `GET /api/v1/budgets` с `filter.title` + `filter.budgetMethod=Bdr`.
+2. `GET /api/v1/budgets/{budgetId}` для template/context и текущих строк бюджета.
+3. Получить факт через `GET /api/v1/bizinfos/incomeoutcomehistorybyoperationcategories`, только если факт нужен для расчёта новых строк.
+4. `GET /api/v1/budgets/settings/{budgetId}` только если настройки не загружены в кэш или их нужно менять.
+5. `PUT /api/v1/budgets/{budgetId}`.
+6. `PUT /api/v1/budgets/settings/{budgetId}` только если настройки действительно изменились или без их записи UI-сценарий не будет корректным.
+
+**B. Создать новый бюджет из шаблона**
+
+1. `GET /api/v1/budgets` с `filter.title` + `filter.budgetMethod=Bdr`, чтобы проверить точное совпадение имени и найти рабочий template budget.
+2. Если бюджет с точным названием уже есть — перейти к маршруту A, не создавать дубль.
+3. `GET /api/v1/budgets/{templateBudgetId}` для template/context.
+4. `GET /api/v1/budgets/settings/{templateBudgetId}` только если settings не были получены ранее или нужны для наследования UI-сценария.
+5. Получить факт через `GET /api/v1/bizinfos/incomeoutcomehistorybyoperationcategories`, только если факт нужен для начального заполнения.
+6. `POST /api/v1/budgets`.
+7. `PUT /api/v1/budgets/{newBudgetId}` только если create-response не позволяет записать все строки сразу или нужен отдельный update после создания.
+8. `PUT /api/v1/budgets/settings/{newBudgetId}` только если настройки нужно перенести или изменить.
 
 Что не делать в fast-path:
 
 - не выполнять дополнительные `GET` "на всякий случай", если уже найден рабочий шаблон;
 - не делать повторную верификацию через несколько одинаковых `GET`, если write завершился успешно и локальный preflight пройден;
 - не грузить лишние справочники, если `budgetType`, `entityIds` и валюта уже взяты из шаблона;
+- не читать и не писать `settings`, если они уже есть в кэше и не меняются;
 - не спрашивать второе подтверждение после явного пользовательского запроса на создание бюджета.
 
 ### Write preflight для бюджета

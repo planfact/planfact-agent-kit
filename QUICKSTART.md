@@ -1,7 +1,7 @@
 # ПланФакт API — QUICKSTART для AI-агента
 
-Этот файл — короткий technical index. Канонические правила поведения, budgets, router и кэш находятся в `README.md`. Базовая бизнес-логика (методы, даты, отчёты, факт/план) и бизнес-семантика — в `USE_CASES.md`. Доменные technical details вынесены в `OPERATIONS.md`, `REPORTS.md`, `BUDGETS.md`, `DEALS.md`, `LOOKUPS.md`, `DOCUMENTS.md`.
-Для точных query/body-параметров и возможностей server-side фильтрации приоритет у официального `apidoc.planfact.io`; этот файл фиксирует только общие технические правила и маршрутизацию по файлам.
+Этот файл — короткий technical index. Канонические правила поведения, budgets, router и кэш находятся в `README.md`. Базовая бизнес-логика (методы, даты, отчёты, факт/план) и бизнес-семантика — в `USE_CASES.md`. Доменные technical details вынесены в `OPERATIONS.md`, `REPORTS.md`, `BUDGETS.md`, `DEALS.md`, `LOOKUPS.md`, `DOCUMENTS.md`, `QUICKFILTERS.md`.
+Business routing находится в `README.md → Intent Router`. Для типовых read-only сценариев не открывать `apidoc`, если `README.md` и файл по сущности уже содержат endpoint, минимальные параметры и known caveats. `apidoc.planfact.io` использовать как contract-reference для write, редких параметров, непокрытых схем или ошибок contract.
 
 Важно: правила оформления локальных HTML-отчетов и страниц, включая палитру `app.planfact.io` и русскоязычную выдачу по умолчанию, зафиксированы в `README.md` как часть слоя `delivery`.
 
@@ -14,15 +14,29 @@
 
 Если `.env` отсутствует или значение пустое, агент должен остановиться и попросить пользователя настроить `.env` по образцу `.env.example`. Не просить вставлять ключ в чат.
 
-Минимальный пример:
+Минимальный пример (POST с payload-файлом — предпочтительный формат для всех JSON-body запросов):
 
 ```bash
-curl -s -G "https://api.planfact.io/api/v1/businessmetrics/accountbalance" \
-  --data-urlencode "filter.currentDate=2026-03-30" \
+# 1. Создать payload-файл
+cat > payload.json << 'EOF'
+{
+  "filter": {
+    "periodStartDate": "2026-03-01",
+    "periodEndDate": "2026-03-31",
+    "standardPeriod": "Month"
+  }
+}
+EOF
+
+# 2. Отправить запрос
+curl -s -X POST "https://api.planfact.io/api/v1/dashboards/accountbalance" \
+  --data-binary @payload.json \
   -H "X-ApiKey: <KEY>" \
   -H "Content-Type: application/json" \
   -H "Accept: application/json"
 ```
+
+Детали по остаткам в базовых «Показателях» → `DASHBOARDS.md`. Для справочника / раздела «Мои счета» и «Показателей ПРО» используется `POST /api/v2/dashboardpro/accountbalance`. Для ДДС — `POST /api/v2/reports/dds` с аналогичным подходом → `REPORTS_V2.md`.
 
 ## 2. Формат ответа и ошибки
 
@@ -78,12 +92,13 @@ curl -s -G "https://api.planfact.io/api/v1/businessmetrics/accountbalance" \
 
 Для lookup, server-side фильтров и domain-specific caveats открывай соответствующий файл:
 
-- `LOOKUPS.md` — справочники и `filter-first lookup`
+- `LOOKUPS.md` — справочники, `filter-first lookup`, финансовые агрегаты по контрагентам (`GET /contragents/calculated/{id}`, `{id}/additional`) и по проектам (`projects/calculations`, `projects/{id}/summary`)
 - `OPERATIONS.md` — `/operations`, `/operations/list`, `operationDate`, `calculationDate`, `operationParts`
-- `REPORTS.md` — `BusinessMetrics` и `BizInfos`
+- `REPORTS.md` — `BizInfos` (v1): cash-history, Платёжный календарь
 - `DEALS.md` — сделки
 - `DOCUMENTS.md` — `invoice-documents`
 - `BUDGETS.md` — бюджеты
+- `QUICKFILTERS.md` — быстрые фильтры / сохраненные фильтры, публичные методы `QuickFilters`
 
 ### Пагинация
 
@@ -135,7 +150,9 @@ curl -s -G "https://api.planfact.io/api/v1/businessmetrics/accountbalance" \
 
 ### Параллельные read-запросы
 
-Независимые read-запросы (отчёты, остатки, справочники) выполнять **параллельно**, а не последовательно. Например, для дашборда `accountbalance` + `cashflow` + `opu` — три запроса одновременно, а не друг за другом.
+Независимые read-запросы выполнять **параллельно**, а не последовательно, только если они уже выбраны `README.md → Intent Router` как необходимые distinct data sources.
+
+Не добавлять endpoint только потому, что его можно выполнить параллельно. Слово `дашборд`, `HTML`, `график` или `страница` само по себе не расширяет набор API-вызовов.
 
 ### `POST` с JSON body через shell
 
@@ -158,39 +175,15 @@ curl -s -G "https://api.planfact.io/api/v1/businessmetrics/accountbalance" \
 
 Если строишь помесячный график, загрузи диапазон один раз и построй месячные buckets локально.
 
-## 5. Навигация
+## 5. Маршрутизация
 
-Открывай доменный файл по основной сущности запроса:
+Business routing находится в `README.md → Intent Router`.
 
-| Файл                      | Когда открывать                                                                                                          |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `USE_CASES.md`            | базовая модель: методы, даты, отчёты, факт/план, задолженность, суммы; бизнес-семантика                                  |
-| `OPERATIONS.md`           | типы операций (справочник), список операций, text search, accrual по `operationParts`, create / update / delete операций |
-| `REPORTS.md`              | `BusinessMetrics` и `BizInfos` (v1): остатки, cash-history, простой ДДС, Платёжный календарь                             |
-| `REPORTS_V2.md`           | ОПУ и ДДС v2, выручка / прибыль / расходы за период или по проектам, profit-метрики                                      |
-| `BUDGETS.md`              | бюджеты, `БДДС`, `БДР`                                                                                                   |
-| `DEALS.md`                | сделки, bind / unbind операций, прибыль и рентабельность сделки                                                          |
-| `LOOKUPS.md`              | справочники, `filter-first lookup`, архивация / удаление / объединение сущностей справочников                            |
-| `OPERATION_CATEGORIES.md` | иерархия учётных статей, тип статьи (денежная/неденежная), семантика выручки и P&L                                       |
-| `BALANCE.md`              | баланс / финансовое положение на дату, `POST /api/v1/accounting/balance/table`                                           |
-| `DOCUMENTS.md`            | `invoice-documents` и document endpoints                                                                                 |
+Этот файл не выбирает endpoint по бизнес-смыслу. Использовать его только для технических правил: подключение, ошибки, пагинация, формат дат, параллельность уже выбранных read-запросов и shell-safe JSON.
 
-Быстрый выбор data source:
+Если нужен точный маршрут:
 
-- что такое тип операции, его нюансы / список операций / accrual-реконструкция -> `OPERATIONS.md`
-- **ОПУ (P&L) или ДДС с детализацией**, выручка / прибыль / расходы за период, по проектам -> `REPORTS_V2.md`
-- detail-trends (sparkline/попап тренда) -> `REPORTS_V2.md`; **не добавлять к обычному дашборду или отчёту**
-- остатки, cash-history, простой cashflow, структура доходов/расходов, Платёжный календарь -> `REPORTS.md`
-- budget entity, БДДС, БДР -> `BUDGETS.md`
-- сделка, прибыль / рентабельность сделки -> `DEALS.md`
-- `ID` из справочника, архивация / удаление / объединение справочника -> `LOOKUPS.md`
-- дебиторка / кредиторка / долг -> `USE_CASES.md` + `OPERATIONS.md`
-- классификация статьи, scope выручки или P&L -> `OPERATION_CATEGORIES.md`
-- баланс / финансовое положение на дату -> `BALANCE.md`
-- счет на оплату или PDF -> `DOCUMENTS.md`
-
-Contract-first:
-
-- exact query/body-параметры сначала проверяй в official `apidoc.planfact.io`;
-- локальные доменные файлы нужны для policy, routing, known caveats и business-safe defaults;
-- если runtime-ответ API расходится с contract, честно называй расхождение и не додумывай молча.
+1. открыть `README.md`;
+2. выбрать строку в `Intent Router`;
+3. открыть только указанный файл по сущности;
+4. возвращаться в `QUICKSTART.md` только при технической проблеме запроса.

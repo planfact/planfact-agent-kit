@@ -1,6 +1,6 @@
 # ПланФакт API — REPORTS для AI-агента
 
-Этот файл покрывает `BusinessMetrics` и `BizInfos` (v1).
+Этот файл покрывает `BizInfos` (v1) — cash-history по статьям, проектам и счетам, а также бизнес-логику **Платёжного календаря**.
 Для **ОПУ** и **ДДС** (v2) открывать `REPORTS_V2.md`.
 
 `README.md` — policy, router, budgets, cache.
@@ -9,25 +9,23 @@
 `REPORTS_V2.md` — **ОПУ и ДДС**: `POST /api/v2/reports/opu`, `POST /api/v2/reports/dds`.
 `OPERATIONS.md` — сырые операции и accrual-реконструкция.
 `DOCUMENTS.md` — `invoice-documents`.
+`QUICKFILTERS.md` — быстрые фильтры / сохраненные фильтры для Операций, ОПУ и ДДС.
+`DASHBOARDS.md` — остатки по счетам (базовый тариф), структура платежей.
+`DASHBOARDS_PRO.md` — остатки, ДДС, структура платежей (ПРО-модуль).
 
 ## Когда открывать этот файл
 
-- нужны текущие или исторические **остатки по счетам**;
 - нужна **cash-динамика** по статьям, проектам или контрагентам (time series);
 - нужен history endpoint по счету;
-- нужен **простой ДДС summary** (`cashflow`) без детализации по деятельности, статьям, проектам или сделкам;
-- нужна **структура доходов или расходов** за период;
+- нужна **структура доходов или расходов** за период через `bizinfos` (базовый тариф, без ПРО);
 - нужен **Платёжный календарь** — бизнес-логика, метрики, блоки «Доходы и расходы» и «Движение денег».
 
+Если нужны **остатки по счетам** → `DASHBOARDS.md` (базовый) или `DASHBOARDS_PRO.md` (ПРО).
+Если нужен **ДДС summary или с детализацией** → `REPORTS_V2.md` (`POST /api/v2/reports/dds`).
 Если нужен **полноценный ОПУ или ДДС** — открывать `REPORTS_V2.md`.
+Если вопрос про быстрые фильтры ОПУ / ДДС — открывать `QUICKFILTERS.md`.
 
 ## Что покрывает файл
-
-### `BusinessMetrics`
-
-- `GET /api/v1/businessmetrics/accountbalance`
-- `GET /api/v1/businessmetrics/cashflow`
-- `GET /api/v1/businessmetrics/paymentstructure`
 
 ### `BizInfos`
 
@@ -39,33 +37,16 @@
 ## Как выбирать между reports и operations
 
 - ОПУ или ДДС с детализацией → `REPORTS_V2.md` (`POST /api/v2/reports/opu` / `dds`);
-- простой cash-summary без детализации → `BusinessMetrics` (`cashflow`);
+- ДДС summary без детализации → `POST /api/v2/reports/dds` с минимальным filter (детали → `REPORTS_V2.md`);
+- остатки по счетам в базовых «Показателях» → `POST /api/v1/dashboards/accountbalance`; текущие остатки в «Мои счета» или «Показателях ПРО» → `POST /api/v2/dashboardpro/accountbalance`;
+- структура доходов/расходов (базовый) → `bizinfos/incomeoutcomehistorybyoperationcategories`;
+- структура доходов/расходов (ПРО) → `POST /api/v2/dashboardpro/paymentstructure-*` (см. `DASHBOARDS_PRO.md`);
 - cash-динамика по статьям/проектам/контрагентам → `BizInfos`;
 - список сырых операций, accrual-реконструкция, реконструкция долга → `OPERATIONS.md`;
-- P&L методом начисления точный → не подменять `cashflow`; использовать v2 ОПУ с `isCalculation: true`;
-- если метод явно `accrual`, `bizinfos` по проектам и статьям не считать источником истины.
+- P&L методом начисления точный → использовать v2 ОПУ с `isCalculation: true`;
+- если метод явно `accrual`, `bizinfos` по проектам и статьям не считать источником истины для обычной ОПУ-аналитики.
 
-## `accountbalance`
-
-- источник истины для текущих и исторических остатков по счетам;
-- вызывать с явным `filter.currentDate`;
-- пустой вызов может вернуть нули;
-- `remainder` из `/accounts` не использовать как источник истины по остаткам.
-
-## `cashflow`
-
-- использовать только для простого summary ДДС, поступлений, выплат и общего денежного потока без детализации;
-- это summary движения денег, а не `кассовая прибыль`;
-- это cash-слой, не P&L;
-- если нужна детализация по деятельности, статьям, проектам или сделкам — переходить в `REPORTS_V2.md` на `POST /api/v2/reports/dds`;
-- если пользователь просит прибыль кассовым методом, переходить в `REPORTS_V2.md` на ОПУ с `isCalculation: false`;
-- типовые параметры: `filter.periodStartDate`, `filter.periodEndDate`.
-
-## `paymentstructure`
-
-- использовать для структуры доходов и расходов за период;
-- хорош для структуры и рейтингов;
-- не основной источник для time series и не стартовая точка для точного accrual-итога по одной статье.
+Исключение: budget plan/fact сценарии из `BUDGETS.md`. Для сравнения с сохранённым бюджетом fact-side продукта берётся из `bizinfos`; не перепроверять этот факт отдельным OPU-запросом без явной причины.
 
 ## `incomeoutcomehistorybyoperationcategories`
 
@@ -93,20 +74,24 @@
 
 - использовать для истории движения по одному счету;
 - `factValue` здесь изменение, а не абсолютный остаток;
-- для абсолютного остатка на дату использовать `accountbalance`.
+- для абсолютного остатка на дату: в базовых «Показателях» использовать `POST /api/v1/dashboards/accountbalance` (см. `DASHBOARDS.md`), в «Мои счета» и «Показателях ПРО» — `POST /api/v2/dashboardpro/accountbalance`.
 
 ## Типовые сценарии
 
-- остатки по счетам -> `accountbalance`
-- простой ДДС summary за период -> `cashflow`
-- структура доходов / расходов -> `paymentstructure`
-- cash-динамика статьи -> `incomeoutcomehistorybyoperationcategories`
-- cash-рост выручки по проектам -> `incomeoutcomehistorybyprojects`
-- история изменения по счету -> `accountshistory`
+- остатки по счетам в базовых «Показателях» → `POST /api/v1/dashboards/accountbalance` — см. `DASHBOARDS.md`
+- текущие остатки в «Мои счета» / «Показателях ПРО» → `POST /api/v2/dashboardpro/accountbalance` — см. `LOOKUPS.md` / `DASHBOARDS_PRO.md`
+- ДДС summary за период → `POST /api/v2/reports/dds` — см. `REPORTS_V2.md`
+- структура доходов / расходов (базовый) → `incomeoutcomehistorybyoperationcategories`
+- структура доходов / расходов (ПРО) → `POST /api/v2/dashboardpro/paymentstructure-*` — см. `DASHBOARDS_PRO.md`
+- cash-динамика статьи → `incomeoutcomehistorybyoperationcategories`
+- cash-рост выручки по проектам → `incomeoutcomehistorybyprojects`
+- история изменения по счету → `accountshistory`
 
 ## Платёжный календарь — бизнес-логика
 
-Платёжный календарь — **один API-запрос**, который возвращает два логических блока. Не делать отдельный запрос под каждый блок. Endpoint уточнять в official `apidoc`.
+Платёжный календарь — **один API-запрос**, который возвращает два логических блока. Не делать отдельный запрос под каждый блок.
+
+Endpoint уточнять в official `apidoc` только если пользователь просит именно Платёжный календарь и локальный набор не содержит достаточного route/contract для вызова. Не открывать `apidoc` из-за обычного запроса ДДС, ОПУ, cash-history или dashboard: для них маршруты описаны в `REPORTS_V2.md`, `DASHBOARDS.md` и `DASHBOARDS_PRO.md`.
 
 Блоки **независимы по логике**: разные типы операций, разные даты, разные метрики. Это не два метода расчёта одного и того же.
 
