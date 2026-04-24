@@ -1,7 +1,7 @@
 # ПланФакт API — QUICKSTART для AI-агента
 
 Этот файл — короткий technical index. Канонические правила поведения, budgets, router и кэш находятся в `README.md`. Базовая бизнес-логика (методы, даты, отчёты, факт/план) и бизнес-семантика — в `USE_CASES.md`. Доменные technical details вынесены в `OPERATIONS.md`, `REPORTS.md`, `BUDGETS.md`, `DEALS.md`, `LOOKUPS.md`, `DOCUMENTS.md`, `QUICKFILTERS.md`.
-Business routing находится в `README.md → Intent Router`. Для типовых read-only сценариев не открывать `apidoc`, если `README.md` и файл по сущности уже содержат endpoint, минимальные параметры и known caveats. `apidoc.planfact.io` использовать как contract-reference для write, редких параметров, непокрытых схем или ошибок contract.
+Business routing находится в `README.md → Intent Router`. Для типовых read-only сценариев не открывать `apidoc`, если `README.md` и файл по сущности уже содержат endpoint, минимальные параметры и known caveats. `apidoc.planfact.io` использовать как contract-reference для write, редких параметров, непокрытых схем или ошибок contract. Новая сессия не наследует кэш предыдущей: если в текущей сессии нужный слой данных ещё не загружен, считать кэш пустым.
 
 Важно: правила оформления локальных HTML-отчетов и страниц, включая палитру `app.planfact.io` и русскоязычную выдачу по умолчанию, зафиксированы в `README.md` как часть слоя `delivery`.
 
@@ -36,7 +36,7 @@ curl -s -X POST "https://api.planfact.io/api/v1/dashboards/accountbalance" \
   -H "Accept: application/json"
 ```
 
-Детали по остаткам в базовых «Показателях» → `DASHBOARDS.md`. Для справочника / раздела «Мои счета» и «Показателей ПРО» используется `POST /api/v2/dashboardpro/accountbalance`. Для ДДС — `POST /api/v2/reports/dds` с аналогичным подходом → `REPORTS_V2.md`.
+Детали по остаткам в базовых «Показателях» → `DASHBOARDS.md`. Для раздела «Мои счета» используется `GET /api/v1/bizinfos/accountshistory`. Для раздела «Показателей ПРО» используется `POST /api/v2/dashboardpro/accountbalance`. Для ДДС — `POST /api/v2/reports/dds` с аналогичным подходом → `REPORTS_V2.md`.
 
 ## 2. Формат ответа и ошибки
 
@@ -69,6 +69,12 @@ curl -s -X POST "https://api.planfact.io/api/v1/dashboards/accountbalance" \
 - всегда сначала проверяй `isSuccess`;
 - если `isSuccess == false`, читай `errorMessage` и `errors`;
 - не повторяй запрос вслепую только потому, что ответ неожиданной формы.
+
+### Быстрая трактовка ответов
+
+- `403`, `forbidden`, `нет доступа`, `module unavailable`, `tariff`, `subscription` — это ограничение доступа к текущему штатному сценарию.
+- `200` + `isSuccess == true` + пустой `data` — это отсутствие данных по выбранным параметрам, а не access-ошибка.
+- Ошибка валидации, schema error, неверный формат даты или enum — это ошибка payload, а не ограничение доступа.
 
 Типовые причины ошибок:
 

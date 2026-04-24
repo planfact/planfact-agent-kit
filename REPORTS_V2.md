@@ -26,6 +26,12 @@
 - не собирать длинный JSON body через inline `--data '{...}'`, если команду формирует агент;
 - если API отвечает `Unexpected character encountered while parsing value...`, сначала считать это признаком сломанного JSON-body или quoting error, а не проблемой самого report endpoint.
 
+## Ограничения доступа и трактовка ответа
+
+- Если `POST /api/v2/reports/opu` или `POST /api/v2/reports/dds` возвращает `403` или другой access-error, считать, что текущий штатный отчетный сценарий недоступен по тарифу, правам, методу или scope.
+- Если API вернул `200`, `isSuccess = true`, но `data` пустой, считать, что по выбранным параметрам отчетных данных нет.
+- Если для ОПУ недоступен метод начисления, а пользователь просит именно начисление, объяснить ограничение и предложить кассовый метод как отдельный доступный сценарий.
+
 ---
 
 ## Minimal request shape
@@ -266,7 +272,8 @@
 | Cash-динамика по проектам                         | `GET /api/v1/bizinfos/incomeoutcomehistorybyprojects`                |
 | Cash-динамика по контрагентам                     | `GET /api/v1/bizinfos/incomeoutcomehistorybycontragents`             |
 | Остатки по счетам в базовых «Показателях»         | `POST /api/v1/dashboards/accountbalance` — см. `DASHBOARDS.md`       |
-| Текущие остатки в «Мои счета» / «Показателях ПРО» | `POST /api/v2/dashboardpro/accountbalance` — см. `LOOKUPS.md` / `DASHBOARDS_PRO.md` |
+| Текущие остатки в «Мои счета»                       | `GET /api/v1/bizinfos/accountshistory` — накопить factValue локально |
+| Текущие остатки в «Показателях ПРО»               | `POST /api/v2/dashboardpro/accountbalance` — см. `DASHBOARDS_PRO.md` |
 | История по счёту                                  | `GET /api/v1/bizinfos/accountshistory`                               |
 | Accrual P&L                                       | `POST /api/v2/reports/opu` с `isCalculation: true`                   |
 

@@ -20,6 +20,13 @@
 - нужна **дебиторка / кредиторка / прибыль / доход / расход по контрагенту или списку контрагентов** через готовый endpoint (а не ручной реконструкцией из операций);
 - нужен **план из бюджета + факт по проектам** в одном ответе (`projects/calculations`) или **дебиторка / кредиторка по проекту** без загрузки всех операций (`projects/{id}/summary`).
 
+## Быстрый выбор слоя
+
+- `GET /contragents`, `GET /projects`, `GET /accounts`, `GET /operationcategories` — только для ID lookup и справочных атрибутов.
+- `GET /api/v1/contragents/calculated/{id}` и `GET /api/v1/contragents/{id}/additional` — стандартный слой для финансов по одному КА.
+- `GET /api/v1/projects/calculations` и `GET /api/v1/projects/{id}/summary` — стандартный слой для проектных агрегатов.
+- Не добавлять `/operations` или dashboard endpoint только «для проверки» lookup- или aggregate-ответа.
+
 ## Общие правила `filter-first`
 
 Канонические правила — в `README.md`, раздел «Справочники и filter-first». Здесь краткий справочник для этого файла.
@@ -49,6 +56,12 @@
 
 Не скрывать и не переписывать смысл ошибки.
 
+## Ограничения доступа и partial access
+
+- Если lookup- или summary-endpoint вернул `403` / access-error, считать, что текущая сущность или сценарий недоступны пользователю по правам, роли или тарифу.
+- Не трактовать такой ответ как доказательство, что сущность не существует.
+- Если endpoint вернул только доступную пользователю часть сущностей или данных, использовать ее как актуальный access-context, но предупреждать о возможной неполноте результата.
+
 ## Accounts
 
 - endpoint: `GET /api/v1/accounts`
@@ -60,8 +73,9 @@
   - `filter.externalId`
   - `filter.active`
 - `remainder` не использовать как источник истины по остаткам.
-- Если пользователь просит **справочник / раздел «Мои счета»** с текущими остатками и общим итогом — использовать `POST /api/v2/dashboardpro/accountbalance`, а не `GET /api/v1/accounts`.
-- Если пользователь просит остатки именно в базовом разделе **«Показатели»** — использовать `POST /api/v1/dashboards/accountbalance` через `DASHBOARDS.md`.
+- Для остатков в **«Мои счета»** — использовать `GET /api/v1/bizinfos/accountshistory` (накопить factValue локально).
+- Для остатков в **«Показателях ПРО»** — использовать `POST /api/v2/dashboardpro/accountbalance`.
+- Для остатков в базовом разделе **«Показатели»** — использовать `POST /api/v1/dashboards/accountbalance`.
 
 ### Архивация счёта
 
@@ -158,6 +172,8 @@ Special case: если привязаны только правила импор
 3. Запросы можно выполнять параллельно, если список уже ограничен.
 
 Не запускать N+1 по большому списку молча. Если после фильтрации найдено больше `20` КА, сначала предупредить пользователя о количестве точечных запросов и предложить сузить фильтр или подтвердить расчёт.
+
+Этот маршрут считать `expensive path`: запускать только после filter-first сужения списка.
 
 #### Контрагенты: list vs calculated
 
@@ -479,14 +495,16 @@ ImportLogs — журнал завершённых импортов операц
 
 ### Мои счета с текущими остатками
 
-- для списка счетов с текущими остатками и общим итогом использовать `POST /api/v2/dashboardpro/accountbalance`;
-- `GET /api/v1/accounts` использовать только если нужен справочный атрибут счёта (`accountId`, название, валюта, активность, группа), которого нет в ответе `accountbalance`;
+- для списка счетов с текущими остатками и общим итогом использовать `GET /api/v1/bizinfos/accountshistory` (накопить `factValue` локально);
+- `accountshistory` — ведущий источник строк результата: показывать только `accountId`, которые пришли в этом ответе;
+- `GET /api/v1/accounts` использовать только как lookup для уже полученных `accountId`, если нужен справочный атрибут счёта (название, валюта, активность, группа), которого нет в ответе `accountshistory`;
+- не добавлять в таблицу счета из `/accounts`, которых нет в `accountshistory`, даже если они active;
 - не суммировать `remainder` из `/accounts` как финансовый итог.
 
 ## Known caveats
 
 - не использовать `/accounts` как preflight;
-- не использовать `/accounts.remainder` как источник текущих остатков; для «Мои счета» использовать `POST /api/v2/dashboardpro/accountbalance`, для базовых «Показателей» — `POST /api/v1/dashboards/accountbalance`;
+- не использовать `/accounts.remainder` как источник текущих остатков; для «Мои счета» использовать `GET /api/v1/bizinfos/accountshistory`, для «Показателей ПРО» — `POST /api/v2/dashboardpro/accountbalance`, для базовых «Показателей» — `POST /api/v1/dashboards/accountbalance`;
 - не грузить полный справочник без необходимости;
 - справочный endpoint (`GET /contragents`, `GET /projects`, `GET /accounts`, `GET /companies`, `GET /operationcategories`) не использовать как источник финансовых итогов — для сумм по контрагентам идти в `contragents/calculated/{id}` / `calculations` / `summary` (см. раздел «ContrAgents → Финансовые агрегаты»); для сумм / плана / долга по проектам — `projects/calculations` и `projects/{id}/summary` (см. раздел «Projects → Финансовые агрегаты»); для сумм по статьям — в `REPORTS.md` / `REPORTS_V2.md` / `DASHBOARDS.md`;
 - прежде чем реконструировать дебиторку / кредиторку / прибыль по КА из `operations/list`, использовать `GET /contragents/calculated/{id}` — ручной расчёт допустим только при нестандартном фильтре или ошибке готового endpoint;

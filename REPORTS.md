@@ -25,6 +25,13 @@
 Если нужен **полноценный ОПУ или ДДС** — открывать `REPORTS_V2.md`.
 Если вопрос про быстрые фильтры ОПУ / ДДС — открывать `QUICKFILTERS.md`.
 
+## Use This / Not This
+
+- `BizInfos` использовать для cash-history, `accountshistory` и базовой UI-структуры доходов/расходов.
+- `REPORTS_V2.md` использовать для типового ОПУ и ДДС; не добавлять `bizinfos` или `/operations` для контрольной сверки без явной причины.
+- `DASHBOARDS.md` и `DASHBOARDS_PRO.md` использовать только для одноимённых UI-разделов; не подменять ими `accountshistory`.
+- `BUDGETS.md` использовать для budget plan/fact; `bizinfos.planValue` не считать планом сохранённого бюджета.
+
 ## Что покрывает файл
 
 ### `BizInfos`
@@ -38,7 +45,7 @@
 
 - ОПУ или ДДС с детализацией → `REPORTS_V2.md` (`POST /api/v2/reports/opu` / `dds`);
 - ДДС summary без детализации → `POST /api/v2/reports/dds` с минимальным filter (детали → `REPORTS_V2.md`);
-- остатки по счетам в базовых «Показателях» → `POST /api/v1/dashboards/accountbalance`; текущие остатки в «Мои счета» или «Показателях ПРО» → `POST /api/v2/dashboardpro/accountbalance`;
+- остатки по счетам в базовых «Показателях» → `POST /api/v1/dashboards/accountbalance`; текущие остатки в «Мои счета» → `GET /api/v1/bizinfos/accountshistory`; текущие остатки в «Показателях ПРО» → `POST /api/v2/dashboardpro/accountbalance`;
 - структура доходов/расходов (базовый) → `bizinfos/incomeoutcomehistorybyoperationcategories`;
 - структура доходов/расходов (ПРО) → `POST /api/v2/dashboardpro/paymentstructure-*` (см. `DASHBOARDS_PRO.md`);
 - cash-динамика по статьям/проектам/контрагентам → `BizInfos`;
@@ -72,14 +79,19 @@
 
 ## `accountshistory`
 
-- использовать для истории движения по одному счету;
-- `factValue` здесь изменение, а не абсолютный остаток;
-- для абсолютного остатка на дату: в базовых «Показателях» использовать `POST /api/v1/dashboards/accountbalance` (см. `DASHBOARDS.md`), в «Мои счета» и «Показателях ПРО» — `POST /api/v2/dashboardpro/accountbalance`.
+- Использовать для вкладки **«Мои счета»** — текущие остатки по каждому счёту.
+- `factValue` — подтверждённые операции (isCommitted: true); `planValue` — запланированные (isCommitted: false).
+- Для получения абсолютного остатка на дату: **накопить сумму `factValue` по всем датам локально**.
+- `accountshistory` — ведущий список счетов для результата: показывать только `accountId`, которые пришли в ответе.
+- Если нужны названия / валюта / компания / группа, можно обогатить эти `accountId` через `GET /api/v1/accounts`, но не добавлять счета, которых нет в `accountshistory`.
+- Для общего итога в валюте пользователя суммировать накопленный `factValueInUserCurrency`; не использовать `/accounts.remainder`.
+- Не использовать `POST /api/v1/dashboards/accountbalance` (для «Показатели») или `POST /api/v2/dashboardpro/accountbalance` (для «Показатели ПРО») для «Мои счета» — эти endpoints для одноимённых разделов.
 
 ## Типовые сценарии
 
 - остатки по счетам в базовых «Показателях» → `POST /api/v1/dashboards/accountbalance` — см. `DASHBOARDS.md`
-- текущие остатки в «Мои счета» / «Показателях ПРО» → `POST /api/v2/dashboardpro/accountbalance` — см. `LOOKUPS.md` / `DASHBOARDS_PRO.md`
+- текущие остатки в «Мои счета» → `GET /api/v1/bizinfos/accountshistory` — накопить сумму factValue локально
+- текущие остатки в «Показателях ПРО» → `POST /api/v2/dashboardpro/accountbalance` — см. `DASHBOARDS_PRO.md`
 - ДДС summary за период → `POST /api/v2/reports/dds` — см. `REPORTS_V2.md`
 - структура доходов / расходов (базовый) → `incomeoutcomehistorybyoperationcategories`
 - структура доходов / расходов (ПРО) → `POST /api/v2/dashboardpro/paymentstructure-*` — см. `DASHBOARDS_PRO.md`
