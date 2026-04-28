@@ -38,6 +38,8 @@ curl -s -X POST "https://api.planfact.io/api/v1/dashboards/accountbalance" \
 
 Детали по остаткам в базовых «Показателях» → `DASHBOARDS.md`. Для раздела «Мои счета» используется `GET /api/v1/bizinfos/accountshistory`. Для раздела «Показателей ПРО» используется `POST /api/v2/dashboardpro/accountbalance`. Для ДДС — `POST /api/v2/reports/dds` с аналогичным подходом → `REPORTS_V2.md`.
 
+⚠️ Для `BizInfos`-history endpoint'ов (`/api/v1/bizinfos/incomeoutcomehistorybyoperationcategories`, `/incomeoutcomehistorybyprojects`, `/incomeoutcomehistorybycontragents`, `/accountshistory`) рабочий маршрут на стенде — `GET` с query-параметрами. Не отправлять их как `POST` с JSON body по аналогии с `reports/*`, `dashboards/*` или `dashboardpro/*`.
+
 ## 2. Формат ответа и ошибки
 
 Все endpoint'ы возвращают общую обёртку:
@@ -152,7 +154,7 @@ curl -s -X POST "https://api.planfact.io/api/v1/dashboards/accountbalance" \
 
 ⚠️ **Важно:** apidoc может показывать тип `date-time` и формат `YYYY-MM-DDTHH:MM:SS` для некоторых полей. На рабочем стенде это не работает — сервер возвращает ошибку `The field ... is invalid`. Всегда использовать `YYYY-MM-DD`. Формат `date-time` встречается только в **ответах** API, не в параметрах запросов.
 
-Исключение, подтверждённое для budget write на `2026-04-14`: у `POST /api/v1/budgets` и `PUT /api/v1/budgets/{budgetId}` верхнеуровневые `startDate` / `endDate` действительно передаются как `date-time`, но одного swagger-типа недостаточно. Для этих полей нужно ориентироваться на live-template или уже успешный write-пример из этого аккаунта; в частности, `endDate` может валидироваться как **первый день последнего месяца бюджета**, хотя в `GET` тот же бюджет потом возвращается с последним днём месяца. Детали и preflight-правила → `BUDGETS.md`.
+Исключение, подтверждённое для budget write на `2026-04-14`: у `POST /api/v1/budgets` и `PUT /api/v1/budgets/{budgetId}` верхнеуровневые `startDate` / `endDate` действительно передаются как `date-time`, но одного swagger-типа недостаточно. Для этих полей нужно ориентироваться на live-template или уже успешный write-пример из этого аккаунта; в частности, `endDate` может валидироваться как **первый день последнего месяца бюджета**, хотя в `GET` тот же бюджет потом возвращается с последним днём месяца. Важно: `POST /api/v1/budgets` создаёт только оболочку бюджета; строки `versions[].info.items` пишутся последующим `PUT /api/v1/budgets/{budgetId}`. Детали и preflight-правила → `BUDGETS.md`.
 
 ### Параллельные read-запросы
 
@@ -168,6 +170,8 @@ curl -s -X POST "https://api.planfact.io/api/v1/dashboards/accountbalance" \
 - это снижает риск сломанного JSON из-за quoting / escaping в shell;
 - если API возвращает ошибку вида `Unexpected character encountered while parsing value...`, сначала подозревай не endpoint, а невалидный JSON-body;
 - после такой ошибки не меняй маршрут запроса, пока не перепроверен сам body.
+
+⚠️ Это правило относится только к endpoint'ам, которые действительно принимают JSON body. Для `BizInfos`-history endpoint'ов из `REPORTS.md` использовать `GET` + query string, а не payload-файл.
 
 ### Нормализация пользовательских периодов
 

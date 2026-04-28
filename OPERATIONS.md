@@ -530,6 +530,36 @@
 - сначала получить и показать текущую операцию;
 - до `PUT` / `DELETE` показать изменения или целевой объект и дождаться явного подтверждения.
 
+#### Runtime caveat: парные начисления
+
+Перед `PUT` смотреть не только `operationType`, но и `boundMoveOperationId` / `boundMoveOperation`.
+
+Если у операции есть связанная пара и один из счетов служебный (`account.isUndistributed == true`), это начисление (`Accrual`), даже если текущая запись выглядит как `Income` или `Outcome`.
+
+Для изменения использовать `PUT /api/v2/operations/accrual/{operationId}`, а не `PUT /api/v1/operations/income|outcome/{id}`.
+
+У начисления payload пишется через `debitPart` / `creditPart`; общий контрагент передается верхнеуровневым `contrAgentId`. Чтобы убрать контрагента — передать `contrAgentId: null`.
+
+После `PUT` проверить текущую операцию и `boundMoveOperation`.
+
+#### Runtime caveat: изменение даты начисления через `PUT`
+
+Для `PUT /api/v1/operations/income/{id}` и `PUT /api/v1/operations/outcome/{id}` дату начисления изменять через `items[].calculationDate`.
+
+Не использовать `operationParts[].calculationDate` как write-путь: `operationParts[]` — основной путь чтения и аналитики после сохранения. Если передать изменение только в `operationParts[]`, API может вернуть `isSuccess: true`, но фактически пересобрать части операции и оставить старую дату начисления или вернуть `calculationDate = operationDate`.
+
+Флаг подтверждения даты начисления передавать в том же элементе `items[]`:
+
+- `items[].isCalculationCommitted = true` — дата начисления подтверждена;
+- `items[].isCalculationCommitted = false` — дата начисления не подтверждена.
+
+Если пользователь просит изменить и зафиксировать дату начисления, передать:
+
+- `items[].calculationDate = "YYYY-MM-DD"`;
+- `items[].isCalculationCommitted = true`.
+
+После `PUT` сделать контрольный `GET /api/v1/operations/{id}` и проверять результат по `operationParts[].calculationDate` и `operationParts[].isCalculationCommitted`.
+
 ### Batch write-запросы
 
 - для массовых `POST` / `PUT` / `DELETE` не использовать длинные inline shell-команды с многоуровневым экранированием;

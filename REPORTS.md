@@ -57,6 +57,8 @@
 
 ## `incomeoutcomehistorybyoperationcategories`
 
+- Runtime caveat: на рабочем стенде этот endpoint использовать как `GET /api/v1/bizinfos/incomeoutcomehistorybyoperationcategories` с query-параметрами (`filter.periodStartDate`, `filter.periodEndDate`, `filter.isCalculation`, `filter.ignoreMove`, `filter.ignoreAccrual`, `filter.standardPeriod`).
+- Не отправлять этот endpoint как `POST` с JSON body по аналогии с `reports/*` или dashboard endpoint'ами.
 - использовать для cash-динамики по статьям;
 - подходит для помесячных рядов и cash-суммы по одной статье;
 - если пользователь просит accrual по статье, переходить на `/operations`.
@@ -65,6 +67,7 @@
 
 ## `incomeoutcomehistorybyprojects`
 
+- Runtime caveat: использовать как `GET` с query-параметрами, не как `POST`.
 - использовать для cash-аналитики по проектам;
 - не использовать для accrual;
 - для cash-прибыльности проектов policy по `isUndistributed` явно называть в ответе:
@@ -73,12 +76,14 @@
 
 ## `incomeoutcomehistorybycontragents`
 
+- Runtime caveat: использовать как `GET` с query-параметрами, не как `POST`.
 - использовать для cash-аналитики по контрагентам;
 - не использовать как источник истины для отчетов по сырым операциям;
 - если нужен точный список операций контрагента, переходить в `OPERATIONS.md`.
 
 ## `accountshistory`
 
+- Runtime caveat: использовать как `GET` с query-параметрами, не как `POST`.
 - Использовать для вкладки **«Мои счета»** — текущие остатки по каждому счёту.
 - `factValue` — подтверждённые операции (isCommitted: true); `planValue` — запланированные (isCommitted: false).
 - Для получения абсолютного остатка на дату: **накопить сумму `factValue` по всем датам локально**.
