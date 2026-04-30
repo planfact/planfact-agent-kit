@@ -1,6 +1,6 @@
 # ПланФакт API — QUICKSTART для AI-агента
 
-Этот файл — короткий technical index. Канонические правила поведения, budgets, router и кэш находятся в `README.md`. Базовая бизнес-логика (методы, даты, отчёты, факт/план) и бизнес-семантика — в `USE_CASES.md`. Доменные technical details вынесены в `OPERATIONS.md`, `REPORTS.md`, `BUDGETS.md`, `DEALS.md`, `LOOKUPS.md`, `DOCUMENTS.md`, `QUICKFILTERS.md`.
+Этот файл — короткий technical index. Канонические policy-правила, router, budgets и кэш находятся в `README.md`. Правила поведения агента — в `AGENTS.md`, но они не выбирают endpoint. Базовая бизнес-логика (методы, даты, отчёты, факт/план) и бизнес-семантика — в `USE_CASES.md`. Доменные technical details вынесены в `OPERATIONS.md`, `REPORTS.md`, `BUDGETS.md`, `DEALS.md`, `LOOKUPS.md`, `DOCUMENTS.md`, `QUICKFILTERS.md`.
 Business routing находится в `README.md → Intent Router`. Для типовых read-only сценариев не открывать `apidoc`, если `README.md` и файл по сущности уже содержат endpoint, минимальные параметры и known caveats. `apidoc.planfact.io` использовать как contract-reference для write, редких параметров, непокрытых схем или ошибок contract. Новая сессия не наследует кэш предыдущей: если в текущей сессии нужный слой данных ещё не загружен, считать кэш пустым.
 
 Важно: правила оформления локальных HTML-отчетов и страниц, включая палитру `app.planfact.io` и русскоязычную выдачу по умолчанию, зафиксированы в `README.md` как часть слоя `delivery`.
@@ -70,6 +70,7 @@ curl -s -X POST "https://api.planfact.io/api/v1/dashboards/accountbalance" \
 
 - всегда сначала проверяй `isSuccess`;
 - если `isSuccess == false`, читай `errorMessage` и `errors`;
+- в ответе пользователю не показывай сырые `errorCode`, `errorCodeTitle` или enum-имя как основное объяснение; клиентские формулировки access-ошибок находятся в `README.md → Трактовка ограничений доступа`;
 - не повторяй запрос вслепую только потому, что ответ неожиданной формы.
 
 ### Быстрая трактовка ответов
