@@ -1,6 +1,6 @@
 # ПланФакт API — DOCUMENTS для AI-агента
 
-Этот файл покрывает document endpoints: `invoice-documents`, файлы / вложения счетов и шаблоны нумерации.
+Этот файл покрывает document endpoints: `invoice-documents`, файлы / вложения счетов и шаблоны нумерации. Вложения к сущностям через `EntityAttachments` описаны в `ATTACHMENTS.md`.
 
 `README.md` — policy, router, budgets, cache.  
 `QUICKSTART.md` — короткий technical index.  
@@ -20,6 +20,7 @@
 ## Граница раздела
 
 - `invoice-documents` = счета на оплату и связанные document/file routes.
+- Управление вложениями к операциям, сделкам и другим поддерживаемым сущностям через `EntityAttachments` описано в `ATTACHMENTS.md`. Получение уже известного файла по `attachedDocumentId` остаётся document/file route этого файла.
 - `invoice-documents` не равно общей дебиторке / кредиторке бизнеса.
 - Если пользователь говорит только про должников, кредиторов, просрочку или долг без слов `счет`, `invoice`, `счета на оплату` — не уводить запрос в `invoice-documents`.
 - Если пользователь просит общую дебиторку / кредиторку по КА, это не `DOCUMENTS.md`, а `LOOKUPS.md` (`GET /contragents/calculated/{id}` и при необходимости `{id}/additional`); просрочка / долги с нестандартным срезом — `USE_CASES.md` + `OPERATIONS.md`.
