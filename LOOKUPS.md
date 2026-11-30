@@ -347,6 +347,16 @@ Special case: если привязаны только правила импор
   - `filter.companyId`
 - это справочник, не финансовая аналитика.
 
+### История режимов НДС юрлица
+
+- `GET /api/v1/companies/{companyId}` и `GET /api/v1/companies` возвращают `vatRegimePeriods` и `currentVatRegime`. Период содержит `vatRegime`, `startDate`, `endDate`. Значения режима из схемы: `NotSet`, `WithoutVat`, `UsnVat5`, `UsnVat7`, `UsnVat20_22`, `Osno`, `NotSelected`.
+- `POST /api/v1/companies` принимает `vatRegimePeriods`. При пропуске или `null` устанавливается «Без НДС» на весь период. Из ответа взять `data.companyId` и сохранённую историю.
+- Перед изменением истории вызвать read-only `POST /api/v1/companies/{companyId}/vat-regimes/preview` с полным черновиком `vatRegimePeriods`. Показать `affectedOperationsCount` и `needsConfirm`. При `isClosedPeriodViolation` указать `lockedBeforeDate` включительно. При непустом `validationErrors` объяснить ошибки. В обоих случаях остановить запись до исправления. Даже если `needsConfirm: false`, перед сохранением истории дождись согласия пользователя. Запуск пересчёта согласуй отдельно.
+- Предпросмотр и запуск пересчёта доступны владельцу, администратору и менеджеру.
+- После подтверждения сохранить историю через `PUT /api/v1/companies/{companyId}` и взять из ответа сохранённые периоды. Пропуск, `null` и `[]` обрабатываются по [правилу PUT](README.md#put-полная-замена-сущности). При выключенном модуле переданный список при изменении игнорируется. Сохранение истории и пересчёт операций — два отдельных действия.
+- С подтверждением пользователя запустить `POST /api/v1/companies/{companyId}/vat-regimes/apply` без тела. Метод применяет сохранённую историю при доступном автоматическом учёте НДС. Сохранить GUID задачи из `data`.
+- `GET /api/v1/companies/{companyId}/vat-regimes/apply/{taskGuid}` возвращает `data.state` и `data.percent`. При `Done` сообщить число изменённых (`changedCount`) и отобранных (`candidateCount`) операций. При `Error` сообщить `errorMessage`, при `InProgress` — прогресс и продолжить проверять статус без повторного запуска.
+
 ### Архивация ЮЛ
 
 - ЮЛ архивируется.
